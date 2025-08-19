@@ -1,0 +1,93 @@
+TOTALLY INSTALLATION SETUP  XFCE DESKTOP.    
+
+# ⚔️ Phase 1: Disk Format & Mount
+cfdisk /dev/nvme0n1             # ➤ Make GPT: 512M EFI (FAT32), rest Linux FS
+mkfs.fat -F32 /dev/nvme0n1p1
+mkfs.ext4 /dev/nvme0n1p2
+mount /dev/nvme0n1p2 /mnt
+mkdir -p /mnt/boot/efi
+mount /dev/nvme0n1p1 /mnt/boot/efi
+
+# ⚔️ Phase 2: Optimized pacman.conf & mirrorlist
+cat > /etc/pacman.conf << 'EOF'
+[options]
+HoldPkg     = pacman glibc
+Architecture = auto
+Color
+ILoveCandy
+CheckSpace
+SigLevel = Never
+LocalFileSigLevel = Never
+CacheDir = /var/cache/pacman/pkg
+IgnorePkg = linux linux-firmware
+
+[core]
+Server = http://mirror.rackspace.com/archlinux/$repo/os/$arch
+
+[extra]
+Server = http://mirror.rackspace.com/archlinux/$repo/os/$arch
+
+[community]
+Server = http://www.gtlib.gatech.edu/pub/archlinux/$repo/os/$arch
+
+[multilib]
+Server = http://mirror.rackspace.com/archlinux/$repo/os/$arch
+
+[blackarch]
+SigLevel = Never
+Server = http://blackarch.mirror.garr.it/mirrors/blackarch/$repo/os/$arch
+EOF
+
+cat > /etc/pacman.d/mirrorlist << 'EOF'
+Server = https://mirror.rackspace.com/archlinux/$repo/os/$arch
+Server = https://mirror.gtlib.gatech.edu/pub/archlinux/$repo/os/$arch
+Server = https://mirror.yandex.ru/archlinux/$repo/os/$arch
+EOF
+
+# ⚔️ Phase 3: Install Base System
+pacstrap /mnt base linux linux-firmware networkmanager sudo git
+genfstab -U /mnt >> /mnt/etc/fstab
+arch-chroot /mnt
+
+# ⚔️ Phase 4: Locale, Hostname, Timezone
+echo "en_US.UTF-8 UTF-8" > /etc/locale.gen
+locale-gen
+echo "LANG=en_US.UTF-8" > /etc/locale.conf
+export LANG=en_US.UTF-8
+ln -sf /usr/share/zoneinfo/Asia/Karachi /etc/localtime
+hwclock --systohc
+
+echo blackarchUX > /etc/hostname
+cat >> /etc/hosts << EOF
+127.0.0.1   localhost
+::1         localhost
+127.0.1.1   blackarchUX.localdomain blackarchUX
+EOF
+
+# ⚔️ Phase 5: Networking + Sudo User
+systemctl enable NetworkManager
+useradd -m -G wheel -s /bin/bash ux
+passwd ux
+EDITOR=nano visudo    # ➤ Uncomment: %wheel ALL=(ALL) ALL
+
+# ⚔️ Phase 6: Bootloader Setup (UEFI)
+pacman -S grub efibootmgr os-prober mtools --noconfirm
+mkdir -p /boot/efi
+mount /dev/nvme0n1p1 /boot/efi
+grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=BlackArch
+grub-mkconfig -o /boot/grub/grub.cfg
+
+# ⚔️ Phase 7: Full GUI + Display Manager
+pacman -S xorg xorg-xinit xfce4 xfce4-goodies lightdm lightdm-gtk-greeter \
+network-manager-applet gvfs gvfs-smb sudo thunar-archive-plugin \
+mousepad ristretto xfce4-terminal parole udisks2 openssh \
+xfce4-screenshooter xfce4-taskmanager xfce4-whiskermenu-plugin \
+xfce4-pulseaudio-plugin xfce4-battery-plugin xfce4-clipman-plugin \
+xfce4-weather-plugin xfce4-diskperf-plugin --noconfirm
+
+systemctl enable lightdm
+
+# ⚔️ Final Phase: Exit & Reboot
+exit
+umount -R /mnt
+reboot
